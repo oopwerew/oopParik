@@ -40,6 +40,11 @@
                     📅 Мои записи (<span id="myBookingsCount">0</span>)
                 </button>
 
+                <!-- Кнопка Журнал записей (только для Администратора) -->
+                <button type="button" class="btn btn-soft" id="openAdminBookingsBtn" style="display: none; background: rgba(139, 92, 246, 0.15); color: #6d28d9; border: 1px solid rgba(139, 92, 246, 0.3);">
+                    📋 Журнал записей (<span id="adminBookingsCount">0</span>)
+                </button>
+
                 <!-- Кнопка Входа / Личного кабинета -->
                 <div id="userHeaderBox">
                     <button type="button" class="btn btn-primary" id="openAuthBtn">
@@ -381,6 +386,47 @@
 
                 <button type="submit" id="submitRecalcBtn" class="btn btn-primary" style="width: 100%; background: linear-gradient(135deg, #7c3aed, #4f46e5); border: none;">⚡ Выполнить перерасчет в MySQL</button>
             </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         ОКНО 5: ЖУРНАЛ ЗАПИСЕЙ САЛОНА (ДЛЯ АДМИНИСТРАТОРА)
+         ====================================================================== -->
+    <div class="modal-backdrop" id="adminBookingsModal">
+        <div class="modal-window modal-window--wide" style="max-width: 720px;">
+            <button type="button" class="modal-close-btn" data-close="adminBookingsModal">✕</button>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 1.5rem;">📋</span>
+                <h3 style="margin: 0;">Журнал записей салона</h3>
+            </div>
+            <p class="modal-sub">Все запланированные визиты клиентов, контроль мастеров и управление бронированиями</p>
+
+            <!-- Фильтры журнала -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; margin-bottom: 14px; align-items: end;">
+                <div class="field-group" style="margin: 0;">
+                    <label style="font-size: 0.8rem; font-weight: 600;">Дата визита:</label>
+                    <input type="date" id="adminBookingsDateFilter" class="field-input">
+                </div>
+                <div class="field-group" style="margin: 0;">
+                    <label style="font-size: 0.8rem; font-weight: 600;">Мастер:</label>
+                    <select id="adminBookingsMasterFilter" class="field-input">
+                        <option value="">Все мастера</option>
+                        <option value="Анна Соколова (Топ-стилист)">Анна Соколова (Топ-стилист)</option>
+                        <option value="Мария Кравцова (Колорист)">Мария Кравцова (Колорист)</option>
+                        <option value="Дмитрий Волков (Барбер)">Дмитрий Волков (Барбер)</option>
+                        <option value="Елена Миронова (Стилист)">Елена Миронова (Стилист)</option>
+                    </select>
+                </div>
+                <button type="button" class="btn btn-soft" id="resetAdminBookingsFilterBtn" style="padding: 10px 14px; font-size: 0.82rem;">Сброс</button>
+            </div>
+
+            <!-- Сводка -->
+            <div id="adminBookingsSummary" style="font-size: 0.85rem; color: #555; margin-bottom: 12px; padding: 8px 12px; background: var(--bg-secondary); border-radius: 8px; border: 1px solid var(--border-color); display: flex; justify-content: space-between;">
+                <span>Записей: <strong id="adminBookingsFilteredCount">0</strong></span>
+                <span>Выручка: <strong id="adminBookingsTotalRevenue">0 ₽</strong></span>
+            </div>
+
+            <div class="my-bookings-list" id="adminBookingsList" style="max-height: 400px; overflow-y: auto;"></div>
         </div>
     </div>
 

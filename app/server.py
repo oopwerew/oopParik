@@ -257,14 +257,30 @@ def create_app(config: Config = None) -> Flask:
     @app.route("/api/bookings", methods=["GET"])
     def get_bookings():
         user_id = request.args.get("userId", type=int)
-        if not user_id:
+        date_val = request.args.get("date")
+        master_val = request.args.get("master")
+
+        # Если передан конкретный userId, возвращаем историю визитов данного клиента
+        if user_id:
+            try:
+                items = bookings_repo.find_by_user(user_id)
+                return jsonify({"ok": True, "bookings": [b.to_dict() for b in items]}), 200
+            except Exception as err:
+                return jsonify({"ok": False, "error": f"Ошибка загрузки записей: {err}"}), 500
+
+        # Если userId не передан, просмотр журнала всех записей салона доступен только администратору
+        if not is_admin_request():
             return jsonify({"ok": False, "error": "Нужен userId"}), 400
 
         try:
-            items = bookings_repo.find_by_user(user_id)
-            return jsonify({"ok": True, "bookings": [b.to_dict() for b in items]}), 200
+            items = bookings_repo.find_all(date=date_val, master=master_val)
+            return jsonify({
+                "ok": True,
+                "bookings": [b.to_dict() for b in items],
+                "total": len(items),
+            }), 200
         except Exception as err:
-            return jsonify({"ok": False, "error": f"Ошибка загрузки записей: {err}"}), 500
+            return jsonify({"ok": False, "error": f"Ошибка загрузки записей салона: {err}"}), 500
 
     @app.route("/api/bookings", methods=["POST"])
     def create_booking():
@@ -350,16 +366,17 @@ def create_app(config: Config = None) -> Flask:
     def delete_booking(booking_id: int):
         try:
             booking = bookings_repo.get(booking_id)
-            if booking and booking.user_id:
+            if not booking:
+                return jsonify({"ok": False, "error": "Запись не найдена"}), 404
+
+            # Пользователь может отменять только свои записи, администратор — любые
+            if not is_admin_request() and session.get("user_id") and booking.user_id != session.get("user_id"):
+                return jsonify({"ok": False, "error": "Нельзя отменить чужую запись"}), 403
+
+            if booking.user_id:
                 # Возвращаем списанные баллы и отзываем начисленные
                 users_repo.add_points(booking.user_id, booking.points_used - booking.points_earned)
 
-            ok = bookings_repo.delete(booking_id)
-            if ok:
-                return jsonify({"ok": True}), 200
-            return jsonify({"ok": False, "error": "Запись не найдена"}), 404
-        except Exception as err:
-            return jsonify({"ok": False, "error": f"Ошибка отмены записи: {err}"}), 500
             ok = bookings_repo.delete(booking_id)
             if ok:
                 return jsonify({"ok": True}), 200

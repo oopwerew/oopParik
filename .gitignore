@@ -4,3 +4,4 @@ __pycache__/
 config.ini
 *.db
 .DS_Store
+db/revert_prices.sql

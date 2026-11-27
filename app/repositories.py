@@ -156,6 +156,29 @@ class BookingRepository:
         rows = self.db.fetch_all(self.BASE + " WHERE user_id = %s ORDER BY id DESC", (user_id,))
         return [Booking.from_row(r) for r in rows]
 
+    def all(self) -> List[Booking]:
+        """Все записи клиентов (отсортированы по дате визита и времени)."""
+        rows = self.db.fetch_all(self.BASE + " ORDER BY booking_date DESC, booking_time DESC, id DESC")
+        return [Booking.from_row(r) for r in rows]
+
+    def find_all(self, date: Optional[str] = None, master: Optional[str] = None) -> List[Booking]:
+        """Все записи клиентов с опциональной фильтрацией по дате и/или мастеру."""
+        conditions = []
+        params = []
+        if date:
+            conditions.append("booking_date = %s")
+            params.append(date)
+        if master:
+            conditions.append("master_name = %s")
+            params.append(master)
+
+        sql = self.BASE
+        if conditions:
+            sql += " WHERE " + " AND ".join(conditions)
+        sql += " ORDER BY booking_date DESC, booking_time DESC, id DESC"
+        rows = self.db.fetch_all(sql, tuple(params))
+        return [Booking.from_row(r) for r in rows]
+
     def get(self, booking_id: int) -> Optional[Booking]:
         rows = self.db.fetch_all(self.BASE + " WHERE id = %s", (booking_id,))
         return Booking.from_row(rows[0]) if rows else None

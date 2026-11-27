@@ -170,6 +170,7 @@
         let clientBookings = JSON.parse(localStorage.getItem('lumiere_client_bookings')) || [];
         let activeUser = JSON.parse(localStorage.getItem('lumiere_active_user')) || null;
         let activeCategory = 'all';
+        let allAdminBookings = [];
 
         // Загрузка каталога из БД (если сервер недоступен — остаётся локальная копия)
         async function loadServicesFromDB() {
@@ -209,10 +210,15 @@
             const openBtn = document.getElementById('openAddModalBtn');
             const heroRecalc = document.getElementById('heroRecalcBtn');
             const openRecalc = document.getElementById('openRecalcModalBtn');
+            const adminBookingsBtn = document.getElementById('openAdminBookingsBtn');
             if (heroBtn) heroBtn.style.display = admin ? 'inline-flex' : 'none';
             if (openBtn) openBtn.style.display = admin ? 'inline-flex' : 'none';
             if (heroRecalc) heroRecalc.style.display = admin ? 'inline-flex' : 'none';
             if (openRecalc) openRecalc.style.display = admin ? 'inline-flex' : 'none';
+            if (adminBookingsBtn) adminBookingsBtn.style.display = admin ? 'inline-flex' : 'none';
+            if (admin) {
+                loadAllBookingsForAdmin();
+            }
         }
 
         /* ==========================================================================
@@ -358,6 +364,61 @@
             `).join('');
         }
 
+        async function loadAllBookingsForAdmin() {
+            if (!isAdmin()) return;
+            const dateInput = document.getElementById('adminBookingsDateFilter');
+            const masterSelect = document.getElementById('adminBookingsMasterFilter');
+            let url = API_CONFIG.ENDPOINTS.BOOKINGS;
+            const params = [];
+            if (dateInput && dateInput.value) params.push('date=' + encodeURIComponent(dateInput.value));
+            if (masterSelect && masterSelect.value) params.push('master=' + encodeURIComponent(masterSelect.value));
+            if (params.length > 0) url += '?' + params.join('&');
+
+            const res = await apiRequest('GET', url);
+            if (res.ok) {
+                allAdminBookings = res.bookings || [];
+                const countEl = document.getElementById('adminBookingsCount');
+                if (countEl) countEl.textContent = allAdminBookings.length;
+                renderAdminBookingsModal();
+            }
+        }
+
+        function renderAdminBookingsModal() {
+            const container = document.getElementById('adminBookingsList');
+            const filteredCount = document.getElementById('adminBookingsFilteredCount');
+            const totalRevenue = document.getElementById('adminBookingsTotalRevenue');
+
+            if (filteredCount) filteredCount.textContent = allAdminBookings.length;
+            const revenue = allAdminBookings.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+            if (totalRevenue) totalRevenue.textContent = revenue.toLocaleString('ru-RU') + ' ₽';
+
+            if (!container) return;
+            if (allAdminBookings.length === 0) {
+                container.innerHTML = `<p style="color: var(--text-muted); text-align: center; padding: 24px 0;">Записей по выбранным критериям не найдено.</p>`;
+                return;
+            }
+
+            container.innerHTML = allAdminBookings.map(b => `
+                <div class="booking-item" style="display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 8px;">
+                    <div>
+                        <div style="font-weight: 700; font-size: 0.95rem;">${b.serviceTitle}</div>
+                        <div style="font-size: 0.85rem; color: var(--text-color); margin: 2px 0;">
+                            👤 <strong>${b.clientName}</strong> • 📞 <a href="tel:${b.clientPhone}" style="color: var(--accent); text-decoration: none;">${b.clientPhone}</a>
+                        </div>
+                        <div style="font-size: 0.82rem; color: var(--text-muted);">
+                            ✂️ Мастер: <strong>${b.master}</strong> • 📅 ${b.date} в ${b.time}
+                        </div>
+                        <div style="font-size: 0.85rem; font-weight: 700; color: var(--accent); margin-top: 4px;">
+                            ${Number(b.price).toLocaleString('ru-RU')} ₽
+                            ${b.pointsEarned ? `<span style="color: #527D6C; font-size: 0.78rem; font-weight: 600; margin-left: 8px;">(+${b.pointsEarned} б. кешбэк)</span>` : ''}
+                            ${b.pointsUsed ? `<span style="color: var(--accent); font-size: 0.78rem; font-weight: 600; margin-left: 4px;">(-${b.pointsUsed} б. списано)</span>` : ''}
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-delete" data-cancel-admin-booking="${b.id}" style="padding: 6px 12px; font-size: 0.82rem; white-space: nowrap;">Отменить визит</button>
+                </div>
+            `).join('');
+        }
+
         /* ==========================================================================
            ПРИВЯЗКА ВСЕХ КНОПОК И ИНТЕРАКТИВНЫХ ЭЛЕМЕНТОВ
            ========================================================================== */
@@ -387,6 +448,17 @@
                 renderMyBookingsModal();
                 openModal('myBookingsModal');
             });
+            const openAdminBookingsBtn = document.getElementById('openAdminBookingsBtn');
+            if (openAdminBookingsBtn) {
+                openAdminBookingsBtn.addEventListener('click', () => {
+                    if (!isAdmin()) {
+                        showToast('🔒 Журнал записей доступен только администратору');
+                        return;
+                    }
+                    loadAllBookingsForAdmin();
+                    openModal('adminBookingsModal');
+                });
+            }
             document.getElementById('openAddModalBtn').addEventListener('click', () => {
                 if (!isAdmin()) {
                     showToast('🔒 Добавление услуг доступно только администратору (логин admin)');
@@ -593,6 +665,35 @@
                     showToast('Запись отменена (баланс баллов скорректирован)');
                 });
             });
+
+            // Управление фильтрами и отменой в окне журнала записей администратора
+            const adminDateFilter = document.getElementById('adminBookingsDateFilter');
+            const adminMasterFilter = document.getElementById('adminBookingsMasterFilter');
+            const resetAdminFilterBtn = document.getElementById('resetAdminBookingsFilterBtn');
+            if (adminDateFilter) adminDateFilter.addEventListener('change', loadAllBookingsForAdmin);
+            if (adminMasterFilter) adminMasterFilter.addEventListener('change', loadAllBookingsForAdmin);
+            if (resetAdminFilterBtn) {
+                resetAdminFilterBtn.addEventListener('click', () => {
+                    if (adminDateFilter) adminDateFilter.value = '';
+                    if (adminMasterFilter) adminMasterFilter.value = '';
+                    loadAllBookingsForAdmin();
+                });
+            }
+
+            const adminBookingsList = document.getElementById('adminBookingsList');
+            if (adminBookingsList) {
+                adminBookingsList.addEventListener('click', (e) => {
+                    const cancelBtn = e.target.closest('[data-cancel-admin-booking]');
+                    if (!cancelBtn) return;
+                    const bId = Number(cancelBtn.getAttribute('data-cancel-admin-booking'));
+                    apiRequest('DELETE', API_CONFIG.ENDPOINTS.BOOKINGS + '/' + bId).then(async (res) => {
+                        if (!res.ok) { showToast('⚠️ ' + (res.error || 'Не удалось отменить')); return; }
+                        showToast('Запись клиента отменена');
+                        await loadAllBookingsForAdmin();
+                        await loadBookingsFromDB();
+                    });
+                });
+            }
 
             // Добавление новой услуги / товара
             document.getElementById('addServiceForm').addEventListener('submit', async (e) => {
