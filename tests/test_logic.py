@@ -131,6 +131,36 @@ class BookingTests(unittest.TestCase):
         self.services.delete(2)    # записи на удалённую услугу удаляются каскадом
         self.assertEqual(self.db.fetch_all("SELECT * FROM bookings"), [])
 
+    def test_find_all_and_filters(self):
+        svc1 = self.services.get(1)
+        svc2 = self.services.get(2)
+        b1 = self.bookings.create(1, svc1, "Клиент 1", "+7-999-111", "Анна Соколова", "2026-11-20", "10:00")
+        b2 = self.bookings.create(None, svc2, "Клиент 2", "+7-999-222", "Мария Кравцова", "2026-11-20", "14:00")
+        b3 = self.bookings.create(1, svc1, "Клиент 1", "+7-999-111", "Анна Соколова", "2026-11-21", "12:00")
+
+        # 1. all() возвращает все 3 записи
+        all_bookings = self.bookings.all()
+        self.assertEqual(len(all_bookings), 3)
+
+        # 2. Фильтрация по дате
+        on_20th = self.bookings.find_all(date="2026-11-20")
+        self.assertEqual(len(on_20th), 2)
+        self.assertEqual({b.id for b in on_20th}, {b1.id, b2.id})
+
+        # 3. Фильтрация по мастеру
+        by_anna = self.bookings.find_all(master="Анна Соколова")
+        self.assertEqual(len(by_anna), 2)
+        self.assertEqual({b.id for b in by_anna}, {b1.id, b3.id})
+
+        # 4. Фильтрация по дате и мастеру одновременно
+        by_both = self.bookings.find_all(date="2026-11-20", master="Анна Соколова")
+        self.assertEqual(len(by_both), 1)
+        self.assertEqual(by_both[0].id, b1.id)
+
+        # 5. Пустой результат при отсутствии совпадений
+        none_found = self.bookings.find_all(date="2099-01-01")
+        self.assertEqual(none_found, [])
+
 
 class AuthTests(unittest.TestCase):
     def setUp(self):

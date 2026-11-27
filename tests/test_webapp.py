@@ -228,6 +228,71 @@ class WebAppTestCase(unittest.TestCase):
         self.assertIn("UPDATE services SET price", data["executedSql"])
         self.assertGreaterEqual(data["updatedCount"], 1)
 
+    def test_admin_bookings_journal_and_filters(self):
+        """Проверка журнала записей для администратора с фильтрами и отменой."""
+        # Создаем две записи клиентов
+        b1_res = self.client.post("/api/bookings", json={
+            "userId": 1,
+            "serviceId": 1,
+            "clientName": "Клиент Алена",
+            "clientPhone": "+7 (999) 111-22-33",
+            "master": "Анна Соколова (Топ-стилист)",
+            "date": "2026-11-28",
+            "time": "11:00",
+        })
+        self.assertEqual(b1_res.status_code, 201)
+        b1_id = b1_res.get_json()["booking"]["id"]
+
+        b2_res = self.client.post("/api/bookings", json={
+            "userId": 2,
+            "serviceId": 2,
+            "clientName": "Клиент Борис",
+            "clientPhone": "+7 (999) 444-55-66",
+            "master": "Дмитрий Волков (Барбер)",
+            "date": "2026-11-29",
+            "time": "15:00",
+        })
+        self.assertEqual(b2_res.status_code, 201)
+        b2_id = b2_res.get_json()["booking"]["id"]
+
+        # 1. Обычный гость без userId -> 400 Bad Request
+        res_guest = self.client.get("/api/bookings")
+        self.assertEqual(res_guest.status_code, 400)
+
+        # 2. Вход под admin -> доступен полный журнал записей
+        self.client.post("/api/auth/login", json={"login": "admin", "password": "admin"})
+        res_admin = self.client.get("/api/bookings")
+        self.assertEqual(res_admin.status_code, 200)
+        data = res_admin.get_json()
+        self.assertTrue(data["ok"])
+        self.assertGreaterEqual(data["total"], 2)
+        booking_ids = [b["id"] for b in data["bookings"]]
+        self.assertIn(b1_id, booking_ids)
+        self.assertIn(b2_id, booking_ids)
+
+        # 3. Фильтрация по дате
+        res_date = self.client.get("/api/bookings?date=2026-11-28")
+        self.assertEqual(res_date.status_code, 200)
+        date_ids = [b["id"] for b in res_date.get_json()["bookings"]]
+        self.assertIn(b1_id, date_ids)
+        self.assertNotIn(b2_id, date_ids)
+
+        # 4. Фильтрация по мастеру
+        res_master = self.client.get("/api/bookings?master=Дмитрий+Волков+(Барбер)")
+        self.assertEqual(res_master.status_code, 200)
+        master_ids = [b["id"] for b in res_master.get_json()["bookings"]]
+        self.assertIn(b2_id, master_ids)
+        self.assertNotIn(b1_id, master_ids)
+
+        # 5. Администратор отменяет запись любого клиента
+        del_res = self.client.delete(f"/api/bookings/{b1_id}")
+        self.assertEqual(del_res.status_code, 200)
+
+        # Проверка, что отмененная запись исчезла из журнала
+        res_after = self.client.get("/api/bookings")
+        after_ids = [b["id"] for b in res_after.get_json()["bookings"]]
+        self.assertNotIn(b1_id, after_ids)
+
 
 if __name__ == "__main__":
     unittest.main()
